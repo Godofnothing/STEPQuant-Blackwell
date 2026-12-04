@@ -44,6 +44,27 @@ BASELINE_NAMES = ['fp32', 'sym_int4_g128', 'sym_int6_g128', 'sym_int8_g128',
 FORMAT_NAMES = BASELINE_NAMES + ['stepquant4', 'stepquant6']
 
 
+# Opt-in experiments: do not change paper presets or serving format validation.
+# Canonical short names choose the higher-precision element variant at each width.
+MX_WIDE_FORMATS = {'mxfp6': 'e2m3', 'mxfp6_e3m2': 'e3m2',
+                   'mxfp8': 'e4m3', 'mxfp8_e5m2': 'e5m2'}
+DUAL_MX_WIDE_FORMATS = {'dual_' + k: v for k, v in MX_WIDE_FORMATS.items()}
+EXPERIMENT_FORMATS = {
+    **{n: StateFormat(n, 'mx_wide', 6 if n.startswith('mxfp6') else 8, 32)
+       for n in MX_WIDE_FORMATS},
+    **{n: StateFormat(n, 'dual_mx_wide', 6 if 'mxfp6' in n else 8, 32)
+       for n in DUAL_MX_WIDE_FORMATS},
+    'bf16': StateFormat('bf16', 'bf16', 16),
+    'mxfp4': StateFormat('mxfp4', 'micro', 4, 32),
+    'mxfp4_mma': StateFormat('mxfp4_mma', 'micro', 4, 32),
+    'nvfp4': StateFormat('nvfp4', 'micro', 4, 16),
+}
+
+
+def experiment_format(name):
+    return EXPERIMENT_FORMATS[name] if name in EXPERIMENT_FORMATS else get_format(name)
+
+
 def half_scale(x):
     return x.clamp(2**-24, 65504).half().float()
 

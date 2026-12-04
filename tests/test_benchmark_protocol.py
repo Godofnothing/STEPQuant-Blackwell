@@ -52,6 +52,23 @@ def test_no_plan_defaults_to_paper_baselines(tmp_path):
     assert calibration is None and not metadata
 
 
+def test_dsl_tuning_is_opt_in_and_shape_specific(tmp_path,monkeypatch):
+    flags = ['--gdn-backend','cutedsl','--output',str(tmp_path/'o.json')]
+    args,_,_ = bench.parse_args(flags)
+    assert args.architectures == ['gdn'] and set(args.formats) == {'bf16','nvfp4','mxfp4'}
+    with pytest.raises(SystemExit):
+        bench.parse_args(flags+['--raw-inputs'])
+    monkeypatch.setattr(torch.cuda,'get_device_name',lambda:'NVIDIA B200')
+    monkeypatch.setattr(torch.cuda,'get_device_capability',lambda:(10,0))
+    report = dict(gpu='NVIDIA B200',capability=[10,0],heads=12,observed_best=[dict(
+        backend='cutedsl',format='mxfp4',batch=64,threads=64,groups_per_cta=1)])
+    assert bench.tuned_config(report,'mxfp4','cutedsl',64,12) == (64,1)
+    with pytest.raises(ValueError):
+        bench.tuned_config(report,'nvfp4','cutedsl',64,12)
+    with pytest.raises(ValueError):
+        bench.tuned_config(report,'mxfp4','cutedsl',64,48)
+
+
 @pytest.mark.parametrize('damage',['int2','format','architecture'])
 def test_reject_plan_incompatible_with_six_bit_protocol(tmp_path,damage):
     path,entry=saved_plan(tmp_path,'gdn')

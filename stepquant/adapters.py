@@ -64,6 +64,8 @@ class ModelAdapter:
     def __init__(self, model, artifact=None, collect=False, sample_every=8, max_snapshots=64):
         if artifact is not None and artifact.get('format_version') != 2:
             raise ValueError('unsupported STEPQuant plan format; regenerate calibration')
+        if artifact is not None and artifact.get('state_format','stepquant') not in ('stepquant','stepquant4','stepquant6'):
+            raise ValueError('HF integer adapter does not implement this state format')
         self.model = model
         self.handles, self.originals, self.statistics, self.codecs = [], [], {}, {}
         self.last_bytes = {}

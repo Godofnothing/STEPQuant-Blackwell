@@ -74,8 +74,12 @@ def _distortions(stat, candidates, impact, pivots, group_size, device):
 
 
 def calibrate(statistics, nominal_bits=6, pivots=None, horizon=2048,
-              value_group_size=32, device='cpu'):
+              value_group_size=32, device='cpu', *, nvfp4_mse=None):
     """Global allocation across layers. Nominal budget counts each FP16 pivot as INT8.
+
+    Optional nvfp4_mse maps each GDN layer to the training-set mean per-head
+    impact-weighted reconstruction MSE of the *actual* NVFP4 candidate. Only
+    its 4-bit cost is substituted; such maps are not vanilla STEPQuant plans.
 
     Qwen: initial DP -> rank allocated residual risk -> pivots -> residual DP.
     KDA: rank lifetime-weighted INT8-to-FP16 gain -> exclude pivots -> refit -> allocate.
@@ -86,6 +90,8 @@ def calibrate(statistics, nominal_bits=6, pivots=None, horizon=2048,
     architecture = statistics[names[0]]['architecture']
     if any(s['architecture'] != architecture for s in statistics.values()):
         raise ValueError("one architecture per calibration artifact")
+    if nvfp4_mse is not None and (architecture != 'gdn' or set(nvfp4_mse) != set(names)):
+        raise ValueError('NVFP4 substitution requires one cost vector per GDN layer')
     candidates = [2, 4, 6, 8] if nominal_bits == 4 else [4, 6, 8]
     info, all_cost, all_fp = {}, [], []
     for name in names:
@@ -93,6 +99,11 @@ def calibrate(statistics, nominal_bits=6, pivots=None, horizon=2048,
         w = impact_factors(s['omega']).to(device)
         mask = torch.zeros_like(w, dtype=torch.bool)
         d, fp = _distortions(s, candidates, w, mask, value_group_size, device)
+        if nvfp4_mse is not None:
+            loss = nvfp4_mse[name]
+            if loss.shape != d.shape[:-1] or not torch.isfinite(loss).all() or (loss < 0).any():
+                raise ValueError('invalid per-head NVFP4 distortion')
+            d[:, candidates.index(4)] = loss.detach().cpu().double()
         lifetime = lifetime_weight(s['log_decay'], horizon)
         cost = (d * lifetime[..., None]).reshape(-1, len(candidates))
         info[name] = (w, lifetime, d.shape[:-1])
@@ -136,7 +147,7 @@ def calibrate(statistics, nominal_bits=6, pivots=None, horizon=2048,
             bits = bits[:, None].expand(w.shape).clone()
         plans[name] = asdict(QuantizationPlan(architecture, bits.cpu(), w.cpu(), value_group_size))
         offset += size
-    return dict(format_version=2, plans=plans, settings=dict(nominal_bits=nominal_bits,
+    return dict(format_version=2, plans=plans, **({'state_format': 'hybrid_nvfp4'} if nvfp4_mse is not None else {}), settings=dict(nominal_bits=nominal_bits,
                 pivots=pivots, horizon=horizon, value_group_size=value_group_size,
                 candidates=candidates, integer_budget=integer_budget,
                 integer_bits_used=int(assignment[~pivot_mask].sum()),

@@ -38,6 +38,17 @@ Fixed-size state per request still means growing memory under concurrency. Unifo
 
 Allocation is calibrated once; packed-state kernels and asynchronous writeback keep inference efficient.
 
+For **NVIDIA Blackwell (B200)** opt-in recurrent-state formats (BF16, Gluon MXFP4/NVFP4/MXFP6/MXFP8, key-row-aware dual-axis `dual_mxfp6*`/`dual_mxfp8*`/`dual_nvfp4`, and optional TileLang/CuTe DSL kernels), see the detailed implementation notes in [`experiments/blackwell/README.md`](experiments/blackwell/README.md), [`GLUON_MX.md`](experiments/blackwell/GLUON_MX.md), [`PAPER_DRIFT.md`](experiments/blackwell/PAPER_DRIFT.md), and [`DSL_KERNELS.md`](experiments/blackwell/DSL_KERNELS.md). These are opt-in formats separate from the paper's calibrated STEPQuant presets.
+
+**Blackwell `uv` environment setup:**
+
+```bash
+uv sync --locked --project experiments/blackwell
+# Optional extras: add --extra dsl (TileLang / CuTe DSL) and/or --extra traces (Qwen3.8 / WikiText-2 trace evaluation)
+source experiments/blackwell/.venv/bin/activate
+export CUDA_HOME=/usr/local/cuda PATH=/usr/local/cuda/bin:$PATH
+```
+
 ## 📊 Results
 
 **Seven long-generation tasks · BF16 weights with quantized states · Average acc (%)**
