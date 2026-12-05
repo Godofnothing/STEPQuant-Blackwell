@@ -26,6 +26,50 @@ python benchmarks/bench_state_drift.py --output artifacts/b200-drift.json
 
 This separate `uv` project installs the repo editable with `fused,test`, Python 3.12, PyTorch 2.14.0+cu130 and Triton 3.8.0. It doesn't install the mutually incompatible Qwen/Kimi Transformers stacks, SGLang, checkpoints, or modify the A800 presets. The B200 runs used driver 615.71.09. On this host the optional Nsight binaries are in `/usr/local/cuda/bin`.
 
+## Microscaling smoke test on B300
+
+Use the default Gluon backend on B300 (compute capability 10.3). The optional
+TileLang and CuTe DSL recurrent kernels require B200 (10.0); installing `dsl`
+does not enable them on B300. Run from the repository root, with
+`CUDA_VISIBLE_DEVICES` set to an idle GPU allocated to you:
+
+```bash
+uv sync --locked --project experiments/blackwell --extra traces
+source experiments/blackwell/.venv/bin/activate
+export CUDA_HOME=/usr/local/cuda
+export PATH="$CUDA_HOME/bin:$PATH"
+
+python -m pytest -q tests/test_blackwell.py tests/test_gluon_mx_wide.py \
+  tests/test_mx_wide_reference.py tests/test_formats_cuda.py tests/test_paper_fp4.py
+
+formats=(bf16 mxfp4 nvfp4 mxfp4_mma mxfp6 mxfp6_e3m2 mxfp8 mxfp8_e5m2
+         dual_mxfp6 dual_mxfp6_e3m2 dual_mxfp8 dual_mxfp8_e5m2)
+for mode in prepared raw; do
+  args=(); if [[ $mode == raw ]]; then args+=(--raw-inputs); fi
+  python benchmarks/bench_formats.py --architectures gdn --formats "${formats[@]}" \
+    --batch-sizes 1 16 --rep 5 --rounds 1 "${args[@]}" \
+    --output "artifacts/blackwell-smoke/$mode.json"
+done
+python benchmarks/bench_state_drift.py --formats "${formats[@]}" \
+  --output artifacts/blackwell-smoke/drift.json
+```
+
+For a real-input smoke evaluation, point `MODEL` to a local Qwen3.8-27B snapshot
+and `WIKITEXT` to the pinned WikiText-2 parquet directory described in
+[PAPER_DRIFT.md](PAPER_DRIFT.md):
+
+```bash
+OMP_NUM_THREADS=4 TOKENIZERS_PARALLELISM=false python benchmarks/bench_qwen_trace.py \
+  --model "$MODEL" --wikitext "$WIKITEXT" \
+  --train-segments 4 --test-segments 2 --test-offset 0 --length 128 --batch 2 \
+  --mx-formats mxfp6 mxfp6_e3m2 mxfp8 mxfp8_e5m2 --timings \
+  --output artifacts/blackwell-smoke/qwen-trace.json
+```
+
+This evaluates first-layer recurrent drift, not end-to-end task accuracy. The
+experimental microscaling formats are not accepted by the SGLang serving launcher
+or the full-model task evaluation suite.
+
 ## What the kernels measure
 
 All paths read persistent state, apply the gated delta update, emit the current-token output and finish writing next-token state in the timed step. BF16 rounds **on storage**, not before the output reduction. FP4 formats store E2M1 pairs (even value in the low nibble), then one byte per scale in `[head, value_group, key]` order. They are experimental alternatives, not calibrated STEPQuant, serving defaults, or drop-in cuBLAS scale layouts.

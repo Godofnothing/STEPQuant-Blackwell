@@ -1,11 +1,17 @@
 """Blackwell MXFP6/8 pages: packed quartets followed by one E8M0 per group."""
 import triton
-from triton import next_power_of_2
 from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
 from triton.experimental.gluon.language._layouts import BlockedLayout, SliceLayout
 from triton.language.target_info import cuda_capability_geq
 from .mx_wide_io import load_quartets, store_quartets
+
+
+@triton.constexpr_function
+def next_power_of_2(n):
+    # SGLang replaces triton.next_power_of_2 with a plain Python function,
+    # which cannot be referenced from a Gluon JIT kernel.
+    return 1 << (n - 1).bit_length()
 
 
 @gluon.jit

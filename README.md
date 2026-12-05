@@ -49,6 +49,8 @@ source experiments/blackwell/.venv/bin/activate
 export CUDA_HOME=/usr/local/cuda PATH=/usr/local/cuda/bin:$PATH
 ```
 
+For B300, use the default Gluon backend and follow the [microscaling smoke test](experiments/blackwell/README.md#microscaling-smoke-test-on-b300) for kernel timing, synthetic drift, and Qwen/WikiText-2 trace evaluation.
+
 ## 📊 Results
 
 **Seven long-generation tasks · BF16 weights with quantized states · Average acc (%)**

@@ -41,6 +41,20 @@ def calibration_segments(tokenizer, args):
 
 
 def fit_statistics(statistics, args):
+    if args.state_format in ('dual_mxfp6', 'dual_mxfp8'):
+        from .core import impact_factors
+        from .formats import serving_format
+        spec = serving_format(args.state_format)
+        plans = {}
+        for name, stat in statistics.items():
+            if stat['architecture'] != 'gdn':
+                raise ValueError('dual MX serving supports GDN only')
+            impact = impact_factors(stat['omega']).float().cpu()
+            plans[name] = dict(architecture='gdn', impact=impact,
+                               bits=torch.full(impact.shape, spec.bits, dtype=torch.long),
+                               value_group_size=32)
+        return dict(format_version=2, state_format=spec.name, plans=plans,
+                    settings=dict(nominal_bits=spec.bits, impact_only=True))
     result=calibrate(statistics, nominal_bits=args.bits, pivots=args.pivots,
                      horizon=args.horizon,
                      value_group_size=args.value_group_size, device=args.fit_device)
@@ -172,7 +186,7 @@ def main():
 
 
 def add_fit_arguments(p):
-    p.add_argument("--state-format",choices=("stepquant",),default="stepquant")
+    p.add_argument("--state-format",choices=("stepquant","dual_mxfp6","dual_mxfp8"),default="stepquant")
     p.add_argument('--bits', type=int, choices=(4,6), default=6)
     p.add_argument('--pivots', type=int, help='defaults: 32 GDN heads / 512 KDA rows')
     p.add_argument('--horizon', type=int, default=2048)

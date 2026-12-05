@@ -11,14 +11,16 @@ LOCK=Path(__file__).resolve().parents[2]/'configs/evaluation/upstream.lock.json'
 def checkout(name, root):
     entry=json.loads(LOCK.read_text())[name]
     path=Path(root)/name
-    if not (path/'.git').exists():
+    fresh = not (path/'.git').exists()
+    if fresh:
         subprocess.run(['git','clone','--depth','1','--no-checkout',entry['url'],str(path)],check=True)
     current=subprocess.run(['git','rev-parse','HEAD'],cwd=path,text=True,capture_output=True)
     dirty=subprocess.run(['git','status','--porcelain','--untracked-files=no'],cwd=path,text=True,capture_output=True,check=True)
-    if dirty.stdout.strip():
+    if not fresh and dirty.stdout.strip():
         raise ValueError(f'official evaluator has local tracked changes: {path}')
     if current.stdout.strip()!=entry['revision']:
         subprocess.run(['git','fetch','origin',entry['revision'],'--depth','1'],cwd=path,check=True)
+    if fresh or current.stdout.strip()!=entry['revision']:
         subprocess.run(['git','checkout','--detach',entry['revision']],cwd=path,check=True)
     return path
 

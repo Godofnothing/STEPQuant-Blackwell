@@ -31,7 +31,7 @@ def main():
         raise RuntimeError('install the sglang==0.5.12 optional dependency')
     if not any(ep.name=='stepquant' for ep in entry_points(group='sglang.srt.plugins')):
         raise RuntimeError('install STEPQuant with pip install -e . so worker processes can load its plugin')
-    from stepquant.formats import get_format
+    from stepquant.formats import serving_format as get_format
     spec=get_format(args.state_format)
     if args.async_writeback is None:
         args.async_writeback=spec.kind in ('stepquant',)

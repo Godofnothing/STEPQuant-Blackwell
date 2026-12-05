@@ -19,7 +19,7 @@ class StateFormat:
 
     @property
     def calibrated(self):
-        return self.kind == 'stepquant'
+        return self.kind in ('stepquant', 'dual_mx_wide')
 
     def to_dict(self):
         return asdict(self)
@@ -63,6 +63,13 @@ EXPERIMENT_FORMATS = {
 
 def experiment_format(name):
     return EXPERIMENT_FORMATS[name] if name in EXPERIMENT_FORMATS else get_format(name)
+
+
+def serving_format(name):
+    """Explicit serving opt-ins; keep paper presets and --formats all unchanged."""
+    if name in ('mxfp6', 'mxfp8', 'dual_mxfp6', 'dual_mxfp8'):
+        return experiment_format(name)
+    return get_format(name)
 
 
 def half_scale(x):

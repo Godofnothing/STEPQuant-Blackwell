@@ -17,7 +17,7 @@ import time
 from .pipeline import request, run
 from .data import FrozenTasks, prepare_protocol, protocol_identity
 from .grade import grade
-from stepquant.formats import get_format
+from stepquant.formats import serving_format as get_format
 from stepquant.sglang.config import request_limit, graph_batches
 
 

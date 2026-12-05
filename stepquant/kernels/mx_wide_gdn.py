@@ -1,7 +1,7 @@
 """Fused GDN decode for MXFP6/MXFP8. Launch on (batch, H, V // 32)
 with num_warps=WARPS. Each CTA owns all K rows of one value block.
 """
-from triton import next_power_of_2
+from .mx_wide_codec import next_power_of_2
 from triton.experimental import gluon
 import triton.experimental.gluon.language as gl
 from triton.experimental.gluon.language._layouts import BlockedLayout, SliceLayout

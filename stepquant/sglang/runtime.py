@@ -13,7 +13,8 @@ import weakref
 import torch
 from stepquant.quantization import QuantizationPlan
 from stepquant.kernels.pool import PackedStatePool
-from stepquant.formats import get_format, FormatPlan
+from stepquant.formats import serving_format as get_format, FormatPlan
+from stepquant.kernels.dual_mx_wide import DualMXWidePool
 from stepquant.kernels.format_pool import FormatStatePool, format_layout
 
 log=logging.getLogger(__name__)
@@ -119,10 +120,13 @@ def pool_init(original,self,**kwargs):
                     resources.requested_sms,resources.actual_sms,resources.total_sms)
         os.environ['STEPQUANT_WRITEBACK_ACTUAL_SMS']=str(resources.actual_sms)
     spec=state_format()
+    if spec.kind=='dual_mx_wide' and stream is not None:
+        raise ValueError('dual MX formats require synchronous writeback')
     state_pool=PackedStatePool
     workspace={}
     pages=TemporalPages([(state_pool(p,kwargs['size']+1,values,writeback_stream=stream,writeback_workspace=workspace,
                          writeback_chunk=chunk,storage=os.environ.get('STEPQUANT_STATE_STORAGE','packed')) if spec.kind=='stepquant'
+                          else DualMXWidePool(p,kwargs['size']+1,values,spec) if spec.kind=='dual_mx_wide'
                           else FormatStatePool(p,kwargs['size']+1,values,spec,writeback_stream=stream)) for p in plans])
     self.mamba_cache=dataclasses.replace(self.mamba_cache,temporal=pages)
     self.mem_usage=self.mamba_cache.mem_usage_bytes()/1024**3
@@ -154,7 +158,8 @@ def pool_copy_from(original,self,src_index,dst_index):
 def pool_get_cpu_copy(original,self,indices):
     torch.cuda.synchronize()
     return ([c[:,indices].cpu() for c in self.mamba_cache.conv],
-            [p.data[indices].cpu() for p in self.mamba_cache.temporal.pages])
+            [(p.data[indices].cpu(), p.column_data[indices].cpu()) if isinstance(p,DualMXWidePool)
+             else p.data[indices].cpu() for p in self.mamba_cache.temporal.pages])
 
 
 def pool_load_cpu_copy(original,self,mamba_cache_cpu,indices):
@@ -163,7 +168,12 @@ def pool_load_cpu_copy(original,self,mamba_cache_cpu,indices):
         dst[:,indices]=src.to(dst.device)
     for dst,src in zip(self.mamba_cache.temporal.pages,pages):
         dst.wait()
-        dst.data[indices]=src.to(dst.device)
+        if isinstance(dst,DualMXWidePool):
+            data,columns=src
+            dst.data[indices]=data.to(dst.device)
+            dst.column_data[indices]=columns.to(dst.device)
+        else:
+            dst.data[indices]=src.to(dst.device)
 
 
 def pool_get_contiguous_buf_infos(original,self):
