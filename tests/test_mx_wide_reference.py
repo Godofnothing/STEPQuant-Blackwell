@@ -9,6 +9,7 @@ from stepquant.mx_wide_reference import fit, fit_dual, normalized_dual_impact
 
 # name, width, max normal, code for max normal, smallest subnormal
 FORMATS = [
+    ('mxfp4', 4, 6.0, 7, 2**-1),
     ('mxfp6', 6, 7.5, 31, 2**-3),
     ('mxfp6_e3m2', 6, 28, 31, 2**-4),
     ('mxfp8', 8, 448, 126, 2**-9),
@@ -52,6 +53,8 @@ def test_layout_and_even_ties(name, width, maximum, last, unit):
 @pytest.mark.parametrize('name,width,maximum,last,unit', FORMATS)
 @pytest.mark.parametrize('exp', [-127, -126, -110, 0, 110, 127])
 def test_exact_thresholds(name, width, maximum, last, unit, exp):
+    if width == 4 and exp == -127:
+        pytest.skip('uniform mxfp4 emits normal E8M0 scale codes 1..254')
     limit = math.ldexp(maximum, exp)
     values = [math.nextafter(limit, 0.), limit, math.nextafter(limit, math.inf)]
     state = torch.tensor(values, dtype=torch.float64).view(3, 1, 1, 1).expand(-1, 1, 1, 32)
@@ -64,9 +67,22 @@ def test_clamped_blocks(name, width, maximum, last, unit):
     state = torch.zeros(2, 1, 1, 32, dtype=torch.float64)
     state[1] = -2.**200
     page, recon = fit(state, name)
-    assert page[:, -1].tolist() == [0, 254]
+    assert page[:, -1].tolist() == [1 if width == 4 else 0, 254]
     assert not page[0, :-1].any() and not recon[0].any()
     assert bytes(page[1, :-1].tolist()) == packed([last + (1 << (width - 1))] * 32, width)
+
+
+def test_mxfp4_matches_microscale_reference():
+    from stepquant.microscale_reference import fit as fit_micro
+    rng = torch.Generator().manual_seed(19)
+    state = torch.randn(3, 2, 8, 64, generator=rng) * 0.4
+    state[0, 0, 0, :32] = 0.0
+    state[1, 1, 2, 32:] = torch.tensor([0., -.0, .25, -.25, .75, -.75, 1.25, -1.25,
+                                         1.75, -1.75, 2.5, 3.5, 5., -5., 6., -6.] * 2)
+    p_wide, r_wide = fit(state, 'mxfp4')
+    p_micro, r_micro = fit_micro(state, 'mxfp4')
+    assert torch.equal(p_wide, p_micro)
+    assert torch.equal(r_wide, r_micro)
 
 
 @pytest.mark.parametrize('name,width,maximum,last,unit', FORMATS)

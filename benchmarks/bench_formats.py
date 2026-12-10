@@ -58,7 +58,8 @@ def make_pool(name, architecture, heads, slots, writeback_stream=None, calibrati
 def validate_calibration(name, calibration):
     if calibration is None:
         raise ValueError(f'{name} requires --plan; no synthetic precision map is used')
-    allowed=(2,4,6,8,16) if get_format(name).bits==4 else (4,6,8,16)
+    spec = get_format(name)
+    allowed = (spec.bits,) if spec.kind == 'dual_mx_wide' else ((2,4,6,8,16) if spec.bits==4 else (4,6,8,16))
     if not torch.isin(calibration['bits'],torch.tensor(allowed,device=calibration['bits'].device)).all():
         raise ValueError(f'{name} plan contains precision outside {allowed}')
 
@@ -91,7 +92,7 @@ def parse_args(argv=None):
     if set(a.formats or ()) & (MX_WIDE_FORMATS.keys() | DUAL_MX_WIDE_FORMATS.keys()):
         a.architectures = a.architectures or ['gdn']
         if a.architectures != ['gdn'] or a.gdn_backend not in NATIVE_BACKENDS:
-            p.error('MXFP6/MXFP8 require the Gluon GDN backend')
+            p.error('Gluon MX/dual-MX formats require the Gluon GDN backend')
     if a.gdn_backend not in NATIVE_BACKENDS:
         a.architectures = a.architectures or ['gdn']
         fp4 = {'mxfp4'} if a.gdn_backend == 'tilelang_mma' else {'mxfp4','nvfp4'}
@@ -106,7 +107,7 @@ def parse_args(argv=None):
         plan_format=artifact.get('state_format')
         if plan_format=='stepquant':plan_format='stepquant'+str(artifact['settings']['nominal_bits'])
         a.formats=a.formats or ['fp32',plan_format]
-        if plan_format not in ('stepquant4','stepquant6') or set(a.formats)-{'fp32',plan_format,*EXPERIMENT_FORMATS}:
+        if plan_format not in ('stepquant4','stepquant6',*DUAL_MX_WIDE_FORMATS) or set(a.formats)-{'fp32',plan_format,*EXPERIMENT_FORMATS}:
             p.error('expected a calibration plan matching the requested format')
         layer=a.layer or next(iter(artifact['plans']))
         calibration=dict(artifact['plans'][layer])
@@ -127,7 +128,7 @@ def parse_args(argv=None):
     else:
         a.formats=a.formats or list(BASELINE_NAMES)
         a.architectures=a.architectures or ['gdn','kda']
-        if any(get_format(name).calibrated for name in a.formats):
+        if any(get_format(name).kind == 'stepquant' for name in a.formats):
             p.error('STEPQuant benchmarks require --plan')
     if a.state_storage=='byte' and (not a.async_writeback or set(a.formats)-{'fp32','stepquant4','stepquant6'}):p.error('byte carriers require asynchronous STEPQuant')
     return a,calibration,plan_metadata
@@ -186,10 +187,10 @@ def main():
                     times[label]=statistics.median(samples)
                     times[label+'_samples']=samples
                 row=dict(architecture=arch,format=name,batch=batch,heads=h,async_writeback=get_format(name).kind in ('stepquant',) and stream is not None,bytes_per_slot=pool.page_bytes,**times)
-                if name in MX_WIDE_FORMATS or name in DUAL_MX_WIDE_FORMATS:
+                if getattr(pool,'mx_dtype',None):
                     lanes,warps,split_v=pool.mx_config(batch)
                     row.update(lanes=lanes,warps=warps,split_v=split_v)
-                if name in MX_WIDE_FORMATS or name in DUAL_MX_WIDE_FORMATS or (a.gdn_backend in NATIVE_BACKENDS and arch=='gdn' and name in ('mxfp4','nvfp4')):
+                if getattr(pool,'mx_dtype',None) or (a.gdn_backend in NATIVE_BACKENDS and arch=='gdn' and name in ('mxfp4','nvfp4')):
                     row.update(step_backend='gluon')
                 if a.gdn_backend not in NATIVE_BACKENDS and name in ('mxfp4','nvfp4'):
                     row.update(step_backend=a.gdn_backend,threads=threads,groups_per_cta=groups)

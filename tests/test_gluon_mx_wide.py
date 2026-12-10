@@ -9,7 +9,7 @@ from stepquant.kernels.format_pool import format_layout, FormatStatePool
 from stepquant.mx_wide_reference import fit, fit_dual
 
 
-@pytest.mark.parametrize('name',MX_WIDE_FORMATS)
+@pytest.mark.parametrize('name', ('mxfp4', *MX_WIDE_FORMATS))
 def test_layout(name):
     spec = experiment_format(name)
     plan = FormatPlan('gdn',torch.full((3,128),spec.bits),torch.ones(3,128))
@@ -17,7 +17,7 @@ def test_layout(name):
     assert format_layout(plan,128,spec) == ([],[],[],size)
 
 
-@pytest.mark.parametrize('name',MX_WIDE_FORMATS)
+@pytest.mark.parametrize('name', ('mxfp4', *MX_WIDE_FORMATS))
 def test_recurrent_page(name):
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] < 10:
         pytest.skip('Blackwell GPU required')
@@ -202,7 +202,7 @@ def test_dual_recurrent_page(name):
     s1 = torch.tensor([1], device='cuda', dtype=torch.int32)
     upool.encode(edge, s1)
     ref_page, _, ref_dec = fit_dual(edge, name, torch.ones(1, k, device='cuda'))
-    payload_bytes = 1 * (v // 32) * k * (24 if spec.bits == 6 else 32)
+    payload_bytes = 1 * (v // 32) * k * (16 if spec.bits == 4 else 24 if spec.bits == 6 else 32)
     got_scales = upool.data[1, payload_bytes:payload_bytes + 6].tolist()
     ref_scales = ref_page[0, payload_bytes:payload_bytes + 6].tolist()
     assert got_scales == [253, 127, 128, 0, 1, 254] and got_scales == ref_scales
@@ -212,7 +212,7 @@ def test_dual_recurrent_page(name):
     from stepquant.kernels.mx_wide_codec import codec_dual
     k_odd, v_odd = 96, 64
     groups_odd = 1 * (v_odd // 32) * k_odd
-    width_odd = 25 if spec.bits == 6 else 33
+    width_odd = 17 if spec.bits == 4 else 25 if spec.bits == 6 else 33
     raw_buf = torch.zeros(3 * groups_odd * width_odd + 1, device='cuda', dtype=torch.uint8)
     unaligned_data = raw_buf[1:].view(3, groups_odd * width_odd)  # contiguous, odd byte address
     cols_odd = torch.zeros(3, 1, v_odd, device='cuda', dtype=torch.float16)

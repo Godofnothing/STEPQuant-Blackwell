@@ -28,7 +28,7 @@ def _unpack(pair):
 
 @gluon.jit
 def _stored_col(c):
-    return gl.clamp(c,2.**-24,65504.).to(gl.float16).to(gl.float32)
+    return gl.minimum(gl.maximum(c,2.**-24),65504.).to(gl.float16).to(gl.float32)
 
 
 @gluon.jit
@@ -98,7 +98,7 @@ def decode(Data, Slots, Q, Key, Val, Gate, Beta, Out, ALog, Bias,
         w = gl.load(Impact+head*K+i)
         # Start from the native NVFP4 fit: with columns=1 these are exactly
         # the ordinary block scales/codes. Fit the column using stored scales.
-        r8 = gl.clamp(peak/6.,2.**-9,448.).to(gl.float8e4nv)
+        r8 = gl.minimum(gl.maximum(peak/6.,2.**-9),448.).to(gl.float8e4nv)
         bits = r8.to(gl.uint8,bitcast=True)
         r = r8.to(gl.float32)[:,None]
         u0,u1 = gl.div_rn(lo,r),gl.div_rn(hi,r)
@@ -116,7 +116,7 @@ def decode(Data, Slots, Q, Key, Val, Gate, Beta, Out, ALog, Bias,
         lo *= inv[:,None]
         hi *= inv[:,None]
     else:
-        s = gl.clamp(peak/6.,2.**-9,448.).to(gl.float8e4nv)
+        s = gl.minimum(gl.maximum(peak/6.,2.**-9),448.).to(gl.float8e4nv)
         bits = s.to(gl.uint8,bitcast=True)
         lo = gl.div_rn(lo,s.to(gl.float32)[:,None])
         hi = gl.div_rn(hi,s.to(gl.float32)[:,None])

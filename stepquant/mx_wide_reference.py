@@ -1,9 +1,10 @@
-"""Independent PyTorch reference for block-scaled FP6 and FP8 state pages."""
+"""Independent PyTorch reference for block-scaled FP4, FP6 and FP8 state pages."""
 import torch
 
 
 # Width, mantissa bits, exponent bias, largest finite positive code.
 _FORMATS = {
+    'mxfp4': (4, 1, 1, 0x07),
     'mxfp6': (6, 3, 1, 0x1f),
     'mxfp6_e3m2': (6, 2, 3, 0x1f),
     'mxfp8': (8, 3, 7, 0x7e),
@@ -31,7 +32,9 @@ def _quantize(z, levels, mid, last):
 
 def _pack_page(rounded, signbit, index, width):
     codes = rounded.byte() | (signbit.byte() << (width - 1))
-    if width == 6:
+    if width == 4:
+        codes = codes[..., ::2] | (codes[..., 1::2] << 4)
+    elif width == 6:
         a, b, c, d = codes.unflatten(-1, (8, 4)).unbind(-1)
         codes = torch.stack((a | (b << 6), (b >> 2) | (c << 4), (c >> 4) | (d << 2)), -1)
     return torch.cat((codes.flatten(1), index.byte().flatten(1)), 1)
@@ -65,6 +68,9 @@ def fit(state, name):
     exponents = torch.arange(-127, 128, device=x.device)
     thresholds = torch.ldexp(levels[-1].expand_as(exponents), exponents)
     index = torch.searchsorted(thresholds, x.abs().amax(-1, keepdim=True)).clamp_max(254)
+    if width == 4:
+        # Canonical MXFP4 pages emit normal power-of-two scale codes 1..254.
+        index = index.clamp_min(1)
     scale = torch.ldexp(torch.ones_like(thresholds), exponents)[index]
     rounded, _ = _quantize(x / scale, levels, mid, last)
     page = _pack_page(rounded, x.signbit(), index, width)
@@ -73,7 +79,7 @@ def fit(state, name):
 
 
 def fit_dual(state, name, impact):
-    """Key-row-aware dual-axis MXFP6/8: E8M0 row-group scale + weighted FP16 column fit.
+    """Key-row-aware dual-axis MXFP4/6/8: E8M0 row-group scale + weighted FP16 column fit.
 
     Row-group scale uses E8M0(mean(|X_g|) * w_i^{-1/2}) (Sec. 4.3 adapted to power-of-2
     block scales); column scale minimizes sum_i w_i^2 (X_ij - r_ig c_j z_ij)^2 (Eq. 14).

@@ -1,4 +1,4 @@
-"""Fused GDN decode for MXFP6/MXFP8. Launch on (batch, H, V // 32)
+"""Fused GDN decode for MXFP4/MXFP6/MXFP8. Launch on (batch, H, V // 32)
 with num_warps=WARPS. Each CTA owns all K rows of one value block.
 """
 from .mx_wide_codec import next_power_of_2
@@ -69,7 +69,7 @@ def decode(Data, Slots, Q, Key, Val, Gate, Beta, Out, ALog, Bias,
            LANES: gl.constexpr = 4, WARPS: gl.constexpr = 4,
            Columns=None, Impact=None, InvImpact=None, DUAL: gl.constexpr = False,
            SPLIT_V: gl.constexpr = False, ALIGNED: gl.constexpr = False):
-    gl.static_assert(FMT == 'e2m3' or FMT == 'e3m2' or FMT == 'e4m3' or FMT == 'e5m2')
+    gl.static_assert(FMT == 'e2m1' or FMT == 'e2m3' or FMT == 'e3m2' or FMT == 'e4m3' or FMT == 'e5m2')
     gl.static_assert(V % 32 == 0 and H % HK == 0)
     gl.static_assert(LANES == 1 or LANES == 2 or LANES == 4 or LANES == 8)
     gl.static_assert(WARPS == 1 or WARPS == 2 or WARPS == 4 or WARPS == 8)
@@ -87,7 +87,7 @@ def decode(Data, Slots, Q, Key, Val, Gate, Beta, Out, ALog, Bias,
     slot = gl.load(Slots + batch).to(gl.int64)
     active = (slot > 0) & (slot < SLOTS)
     GROUPS: gl.constexpr = H * (V // 32) * K
-    PAYLOAD: gl.constexpr = 24 if FMT == 'e2m3' or FMT == 'e3m2' else 32
+    PAYLOAD: gl.constexpr = 16 if FMT == 'e2m1' else 24 if FMT == 'e2m3' or FMT == 'e3m2' else 32
     safe_slot = gl.where(active, slot, 0)
     page = Data + safe_slot * (GROUPS * (PAYLOAD + 1))
     group = (head * (V // 32) + vg) * K + i

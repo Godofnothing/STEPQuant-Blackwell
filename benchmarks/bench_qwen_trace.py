@@ -266,9 +266,10 @@ def main():
     if a.mx_formats is None:
         a.mx_formats = ['mxfp6','mxfp8'] if a.gdn_backend in NATIVE_BACKENDS else []
     if a.dual_mx_formats is None:
-        a.dual_mx_formats = ['dual_'+n for n in a.mx_formats] if a.gdn_backend in NATIVE_BACKENDS else []
+        a.dual_mx_formats = (['dual_mxfp4', *('dual_'+n for n in a.mx_formats)]
+                             if a.gdn_backend in NATIVE_BACKENDS else [])
     if (a.mx_formats or a.dual_mx_formats) and a.gdn_backend not in NATIVE_BACKENDS:
-        p.error('MXFP6/MXFP8 require Gluon')
+        p.error('Gluon MX/dual-MX formats require Gluon')
     model = FirstLayer(a.model)
     train,train_meta = segments(model.tokenizer,a.wikitext,'train',a.train_segments,a.length,0)
     s = statistics(model,train,a.batch)
@@ -287,7 +288,7 @@ def main():
     pools['dual_nvfp4'] = make_pool('dual_nvfp4','gdn',h,a.batch+1,calibration={'impact':w},**options)
     for n in a.dual_mx_formats:
         pools[n] = make_pool(n,'gdn',h,a.batch+1,calibration={'impact':w},**options)
-        if n in ('dual_mxfp6','dual_mxfp8'):
+        if n in ('dual_mxfp4','dual_mxfp6','dual_mxfp8'):
             pools[n+'_w1'] = make_pool(n,'gdn',h,a.batch+1,calibration={'impact':ones},**options)
     maps = {}
     for bits in (4,6):

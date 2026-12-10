@@ -21,7 +21,7 @@ def commands(model_name, model, root, formats, smoke=False):
     plans=root/'plans';stats=root/f'{model_name}-statistics.pt'
     shared=['--model',model['model_path'],'--horizon',str(protocol['horizon'])]
     selected=list(formats)
-    if any(f not in ('stepquant4','stepquant6','dual_mxfp6','dual_mxfp8') for f in selected):
+    if any(f not in ('stepquant4','stepquant6','dual_mxfp4','dual_mxfp6','dual_mxfp8') for f in selected):
         raise ValueError('only STEPQuant and dual MX formats require calibration')
     def options(fmt):
         if fmt.startswith('dual_'):
@@ -47,7 +47,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--models-config',default='configs/models.json')
     p.add_argument('--models',nargs='+',default=['qwen','kimi'])
-    p.add_argument('--formats',nargs='+',choices=['stepquant4','stepquant6','dual_mxfp6','dual_mxfp8'],
+    p.add_argument('--formats',nargs='+',choices=['stepquant4','stepquant6','dual_mxfp4','dual_mxfp6','dual_mxfp8'],
                    default=['stepquant4','stepquant6'])
     p.add_argument('--devices',help='explicit visible GPUs used by calibration device_map=auto')
     p.add_argument('--output',default='artifacts/reproduction')

@@ -36,6 +36,19 @@ def test_plan_selects_matching_format_and_preserves_sharded_map(tmp_path,archite
     assert metadata['plan_sha256']==file_sha256(path) and metadata['tp_rank']==1
 
 
+def test_dual_mx_plan_sharding(tmp_path):
+    entry = dict(architecture='gdn', bits=torch.full((4, 128), 4, dtype=torch.long),
+                 impact=torch.linspace(.2, 2., 512).reshape(4, 128), value_group_size=32)
+    path = tmp_path / 'dual_mxfp4.pt'
+    torch.save(dict(format_version=2, state_format='dual_mxfp4',
+                    settings={'nominal_bits': 4, 'impact_only': True},
+                    plans={'model.layers.0.linear_attn': entry}), path)
+    args, calibration, _ = bench.parse_args(['--plan', str(path), '--tp-size', '2', '--tp-rank', '1',
+                                             '--output', str(tmp_path / 'out.json')])
+    assert args.formats == ['fp32', 'dual_mxfp4'] and args.architectures == ['gdn'] and args.heads == 2
+    assert torch.equal(calibration['impact'], entry['impact'][2:])
+
+
 @pytest.mark.parametrize('format',['stepquant4','stepquant6'])
 def test_stepquant_without_plan_fails_before_gpu_allocation(tmp_path,format,monkeypatch):
     monkeypatch.setattr(torch.cuda,'Stream',lambda *a,**kw:pytest.fail('must reject before GPU work'))

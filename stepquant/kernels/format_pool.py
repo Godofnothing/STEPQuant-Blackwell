@@ -44,9 +44,11 @@ class FormatStatePool(PackedStatePool):
         if spec.kind == 'dual_mx_wide':
             raise ValueError('use DualMXWidePool for dual_mx_wide formats')
         self.mx_dtype = MX_WIDE_FORMATS.get(spec.name)
+        if spec.name == 'mxfp4' and plan.architecture == 'gdn' and self.keys == 128 and value_dim == 128 and 1 <= self.heads <= 65535 and slots >= 1:
+            self.mx_dtype = 'e2m1'
         if self.mx_dtype and (plan.architecture != 'gdn' or self.keys != 128 or value_dim != 128 or
                               not 1 <= self.heads <= 65535 or slots < 1):
-            raise ValueError('Gluon MXFP6/MXFP8 requires GDN K=V=128, 1..65535 heads and a reserved slot zero')
+            raise ValueError('Gluon MXFP4/MXFP6/MXFP8 requires GDN K=V=128, 1..65535 heads and a reserved slot zero')
         if spec.kind in ('micro', 'mx_wide', 'bf16') and self.heads*self.keys*value_dim > 2**31-1:
             raise ValueError('state exceeds 32-bit in-page indexing limit')
         if self.device.type != 'cuda':
@@ -87,6 +89,13 @@ class FormatStatePool(PackedStatePool):
     def mx_config(self, batch):
         if self.mx_lanes is not None and self.mx_warps is not None:
             return self.mx_lanes, self.mx_warps, bool(self.mx_split_v)
+        if self.spec.bits == 4:
+            ctas = batch * self.heads * (self.values // 32)
+            if ctas <= 64:
+                return 8, 4, False
+            if ctas <= 1536:
+                return 2, 2, True
+            return 2, 1, False
         fp6 = self.spec.bits == 6
         if batch == 1:
             return 8, 4, False
@@ -169,7 +178,9 @@ class FormatStatePool(PackedStatePool):
             if self.mx_dtype:
                 from .mx_wide_gdn import decode as mx_decode
                 lanes, warps, split_v = self.mx_config(batch)
-                aligned = (self.data.data_ptr() % 4 == 0) and ((self.heads * (self.values // 32) * self.keys) % 4 == 0)
+                groups = self.heads * (self.values // 32) * self.keys
+                align_mod = 2 if self.mx_dtype == 'e2m1' else 4
+                aligned = (self.data.data_ptr() % align_mod == 0) and (groups % align_mod == 0)
                 mx_decode[(batch,self.heads,self.values//32)](
                     self.data,slots,q,k,v,g.contiguous(),beta.contiguous(),out,a_log,dt_bias,
                     self.heads,q.shape[1],self.keys,self.values,self.mx_dtype,q.stride(0),k.stride(0),v.stride(0),

@@ -41,7 +41,7 @@ def calibration_segments(tokenizer, args):
 
 
 def fit_statistics(statistics, args):
-    if args.state_format in ('dual_mxfp6', 'dual_mxfp8'):
+    if args.state_format in ('dual_mxfp4', 'dual_mxfp6', 'dual_mxfp8'):
         from .core import impact_factors
         from .formats import serving_format
         spec = serving_format(args.state_format)
@@ -186,7 +186,7 @@ def main():
 
 
 def add_fit_arguments(p):
-    p.add_argument("--state-format",choices=("stepquant","dual_mxfp6","dual_mxfp8"),default="stepquant")
+    p.add_argument("--state-format",choices=("stepquant","dual_mxfp4","dual_mxfp6","dual_mxfp8"),default="stepquant")
     p.add_argument('--bits', type=int, choices=(4,6), default=6)
     p.add_argument('--pivots', type=int, help='defaults: 32 GDN heads / 512 KDA rows')
     p.add_argument('--horizon', type=int, default=2048)

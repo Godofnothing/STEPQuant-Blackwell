@@ -48,11 +48,12 @@ FORMAT_NAMES = BASELINE_NAMES + ['stepquant4', 'stepquant6']
 # Canonical short names choose the higher-precision element variant at each width.
 MX_WIDE_FORMATS = {'mxfp6': 'e2m3', 'mxfp6_e3m2': 'e3m2',
                    'mxfp8': 'e4m3', 'mxfp8_e5m2': 'e5m2'}
-DUAL_MX_WIDE_FORMATS = {'dual_' + k: v for k, v in MX_WIDE_FORMATS.items()}
+DUAL_MX_WIDE_FORMATS = {'dual_mxfp4': 'e2m1',
+                        **{'dual_' + k: v for k, v in MX_WIDE_FORMATS.items()}}
 EXPERIMENT_FORMATS = {
     **{n: StateFormat(n, 'mx_wide', 6 if n.startswith('mxfp6') else 8, 32)
        for n in MX_WIDE_FORMATS},
-    **{n: StateFormat(n, 'dual_mx_wide', 6 if 'mxfp6' in n else 8, 32)
+    **{n: StateFormat(n, 'dual_mx_wide', 4 if 'mxfp4' in n else 6 if 'mxfp6' in n else 8, 32)
        for n in DUAL_MX_WIDE_FORMATS},
     'bf16': StateFormat('bf16', 'bf16', 16),
     'mxfp4': StateFormat('mxfp4', 'micro', 4, 32),
@@ -67,7 +68,7 @@ def experiment_format(name):
 
 def serving_format(name):
     """Explicit serving opt-ins; keep paper presets and --formats all unchanged."""
-    if name in ('mxfp6', 'mxfp8', 'dual_mxfp6', 'dual_mxfp8'):
+    if name in ('mxfp4', 'mxfp6', 'mxfp8', 'dual_mxfp4', 'dual_mxfp6', 'dual_mxfp8'):
         return experiment_format(name)
     return get_format(name)
 

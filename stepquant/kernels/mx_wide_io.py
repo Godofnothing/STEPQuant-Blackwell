@@ -5,8 +5,11 @@ from triton.experimental.gluon import language as gl
 
 @gluon.jit
 def load_quartets(page, group, p, active, Q: gl.constexpr, ALIGNED: gl.constexpr = False):
-    gl.static_assert(Q == 3 or Q == 4)
-    if ALIGNED or (page.to(gl.uint64) & 3) == 0:
+    gl.static_assert(Q == 2 or Q == 3 or Q == 4)
+    if Q == 2 and ALIGNED:
+        row = page.to(gl.pointer_type(gl.uint16)) + group[:, None] * 8
+        w = gl.load(row + p[None, :], active[:, None], 0).to(gl.uint32)
+    elif Q != 2 and (ALIGNED or (page.to(gl.uint64) & 3) == 0):
         row = page.to(gl.pointer_type(gl.uint32)) + group[:, None] * (2 * Q)
         if Q == 4:
             w = gl.load(row + p[None, :], active[:, None], 0)
@@ -34,8 +37,11 @@ def load_quartets(page, group, p, active, Q: gl.constexpr, ALIGNED: gl.constexpr
 
 @gluon.jit
 def store_quartets(page, group, p, active, w, Q: gl.constexpr, ALIGNED: gl.constexpr = False):
-    gl.static_assert(Q == 3 or Q == 4)
-    if ALIGNED or (page.to(gl.uint64) & 3) == 0:
+    gl.static_assert(Q == 2 or Q == 3 or Q == 4)
+    if Q == 2 and ALIGNED:
+        row = page.to(gl.pointer_type(gl.uint16)) + group[:, None] * 8
+        gl.store(row + p[None, :], w.to(gl.uint16), active[:, None])
+    elif Q != 2 and (ALIGNED or (page.to(gl.uint64) & 3) == 0):
         row = page.to(gl.pointer_type(gl.uint32)) + group[:, None] * (2 * Q)
         if Q == 4:
             gl.store(row + p[None, :], w, active[:, None])

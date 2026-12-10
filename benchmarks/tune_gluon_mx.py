@@ -1,4 +1,4 @@
-"""Sweep Gluon MXFP6/MXFP8 warp layouts. No tuning during decode."""
+"""Sweep Gluon MXFP4/MXFP6/MXFP8 warp layouts. No tuning during decode."""
 import argparse
 import hashlib
 import itertools
@@ -14,13 +14,13 @@ from stepquant.formats import DUAL_MX_WIDE_FORMATS, MX_WIDE_FORMATS
 from tune_gdn_dsl import check, graph_samples, inputs, gpu_snapshot
 
 
-ALL_MX_WIDE = (*MX_WIDE_FORMATS, *DUAL_MX_WIDE_FORMATS)
+ALL_MX_WIDE = ('mxfp4', *MX_WIDE_FORMATS, *DUAL_MX_WIDE_FORMATS)
 
 
 @torch.inference_mode()
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--formats', choices=ALL_MX_WIDE, nargs='+', default=['mxfp6','mxfp8'])
+    p.add_argument('--formats', choices=ALL_MX_WIDE, nargs='+', default=['mxfp4','mxfp6','mxfp8'])
     p.add_argument('--batch-sizes', nargs='+', type=int, default=[1,16,64,256])
     p.add_argument('--heads', type=int, default=12)
     p.add_argument('--lanes', type=int, choices=[1,2,4,8], nargs='+', default=[2,4,8])
@@ -47,7 +47,10 @@ def main():
         layouts = [(l, w, False) for l, w in itertools.product(a.lanes, a.warps)]
         if a.split_v:
             layouts += [(l, w, True) for l, w in itertools.product(a.lanes, a.warps) if l * w <= 8 and w > 1]
-        work = [(n, l, w, sv) for n in a.formats for (l, w, sv) in layouts] + [('bf16', None, None, False), ('mxfp4', None, None, False)]
+        controls = [('bf16', None, None, False)]
+        if 'mxfp4' not in a.formats:
+            controls.append(('mxfp4', None, None, False))
+        work = [(n, l, w, sv) for n in a.formats for (l, w, sv) in layouts] + controls
         random.Random(631+batch).shuffle(work)
         for name,lanes,warps,sv in work:
             cal = {'impact': impact} if name in DUAL_MX_WIDE_FORMATS else None

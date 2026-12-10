@@ -34,7 +34,7 @@ def expected(name, backend, state, args, impact=None):
     if name in ('mxfp6','mxfp6_e3m2','mxfp8','mxfp8_e5m2'):
         from stepquant.mx_wide_reference import fit as fit_wide
         rec = fit_wide(x,name)[1]
-    elif name in ('dual_mxfp6','dual_mxfp6_e3m2','dual_mxfp8','dual_mxfp8_e5m2'):
+    elif name in ('dual_mxfp4','dual_mxfp6','dual_mxfp6_e3m2','dual_mxfp8','dual_mxfp8_e5m2'):
         from stepquant.mx_wide_reference import fit_dual as fit_wide_dual
         rec = fit_wide_dual(x,name,impact)[-1]
     elif name == 'dual_nvfp4':

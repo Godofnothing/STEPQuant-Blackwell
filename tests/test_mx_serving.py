@@ -11,7 +11,7 @@ from stepquant.formats import get_format, serving_format
 from stepquant.reproduction import commands
 
 
-@pytest.mark.parametrize('name,bits', [('dual_mxfp6', 6), ('dual_mxfp8', 8)])
+@pytest.mark.parametrize('name,bits', [('dual_mxfp4', 4), ('dual_mxfp6', 6), ('dual_mxfp8', 8)])
 def test_dual_calibration_and_tp(monkeypatch, name, bits):
     omega = torch.arange(1, 513, dtype=torch.float64).reshape(4, 128)
     statistics = {'model.layers.2.linear_attn': dict(architecture='gdn', omega=omega)}
@@ -33,7 +33,7 @@ def test_dual_calibration_and_tp(monkeypatch, name, bits):
 
 
 def test_explicit_serving_formats():
-    for name in ('mxfp6', 'mxfp8', 'dual_mxfp6', 'dual_mxfp8'):
+    for name in ('mxfp4', 'mxfp6', 'mxfp8', 'dual_mxfp4', 'dual_mxfp6', 'dual_mxfp8'):
         with pytest.raises(ValueError):
             get_format(name)  # Paper presets remain unchanged.
         assert serving_format(name).calibrated == name.startswith('dual_')
@@ -66,10 +66,12 @@ def test_dual_cpu_offload_preserves_columns(monkeypatch):
 
 def test_dual_reproduction_reuses_statistics(tmp_path):
     jobs = commands('qwen', dict(calibration_python='python', model_path='/model'),
-                    tmp_path, ['dual_mxfp6', 'dual_mxfp8'])
+                    tmp_path, ['dual_mxfp4', 'dual_mxfp6', 'dual_mxfp8'])
     assert jobs[0][3] == 'calibrate'
     assert jobs[1][3] == 'fit'
-    assert jobs[0][jobs[0].index('--state-format') + 1] == 'dual_mxfp6'
-    assert jobs[1][jobs[1].index('--state-format') + 1] == 'dual_mxfp8'
+    assert jobs[2][3] == 'fit'
+    assert jobs[0][jobs[0].index('--state-format') + 1] == 'dual_mxfp4'
+    assert jobs[1][jobs[1].index('--state-format') + 1] == 'dual_mxfp6'
+    assert jobs[2][jobs[2].index('--state-format') + 1] == 'dual_mxfp8'
     assert jobs[0][jobs[0].index('--segments') + 1] == '32'
     assert jobs[0][jobs[0].index('--sequence-length') + 1] == '2048'
